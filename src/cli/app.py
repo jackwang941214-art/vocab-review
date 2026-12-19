@@ -121,14 +121,16 @@ def run_cli(argv: list[str] | None = None, db_path: str | Path = DEFAULT_DB_PATH
         for card in due_cards:
             print(f"\n題目 ({card.prompt_field} -> {card.answer_field}): {card.prompt_text}")
             user_ans = input("你的答案（可直接按 Enter 進行自評）：")
+            is_correct = None
             if card.match_mode != "self_check":
                 res = review_svc.check_answer(card.card_id, user_ans)
+                is_correct = res.is_correct
                 status = "符合 ✓" if res.is_correct else "不符合 ✗（建議選 1 忘記）"
                 print(f"參考答案：{card.expected_answer} | 比對結果：{status}")
             else:
                 print(f"參考答案：{card.expected_answer}")
             rating = int(input("FSRS 評分 (1 忘記 / 2 困難 / 3 記得 / 4 簡單)："))
-            next_due = review_svc.submit_review(card.card_id, rating, user_answer=user_ans)
+            next_due = review_svc.submit_review(card.card_id, rating, user_answer=user_ans, is_correct=is_correct)
             print(f"已更新排程，下次複習時間：{next_due}")
 
     elif args.command == "csv":
