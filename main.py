@@ -3,13 +3,16 @@
 import sys
 
 from src.cli.app import run_cli
-from src.gui.app import run_gui
 
 
 def main() -> None:
     """根據命令列參數啟動 CLI 或 GUI 介面。"""
     if len(sys.argv) > 1 and sys.argv[1] == "--cli":
         raise SystemExit(run_cli(sys.argv[2:]))
+
+    # 啟動 GUI 時才載入，避免只用 CLI 也必須安裝 tkinter
+    from src.gui.app import run_gui
+
     run_gui()
 
 
