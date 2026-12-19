@@ -74,3 +74,56 @@ def test_cli_review_records_is_correct(tmp_path: Path, monkeypatch, mode, answer
     logs = ReviewLogRepository(db_file).list_logs_by_card(1)
     assert [log["is_correct"] for log in logs] == [expected]
     assert StatsService(db_file).get_stats().recent_7_days[-1].correct_count == (expected or 0)
+
+
+def test_cli_review_asks_again_until_rating_is_valid(tmp_path: Path, monkeypatch, capsys) -> None:
+    db_file = tmp_path / "cli_rating.db"
+    _make_card(db_file)
+    assert run_cli(["card", "add", "--note-id", "1", "--deck-id", "1"], db_path=db_file) == 0
+
+    # 第一張卡片連續輸入無效評分後，仍要能評分並繼續複習第二張
+    inputs = iter(["學習", "abc", "", "0", "5", "3", "學習", "4"])
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    assert run_cli(["review"], db_path=db_file) == 0
+
+    assert capsys.readouterr().out.count("評分無效") == 4
+    log_repo = ReviewLogRepository(db_file)
+    assert [log["rating"] for log in log_repo.list_logs_by_card(1)] == [3]
+    assert [log["rating"] for log in log_repo.list_logs_by_card(2)] == [4]
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["note", "add", "  "], "單字標題不可為空"),
+        (["deck", "create", "  "], "卡組名稱不可為空"),
+        (["card", "add", "--note-id", "99", "--deck-id", "1"], "找不到筆記 ID=99"),
+        (["card", "add", "--note-id", "1", "--deck-id", "99"], "找不到卡組 ID=99"),
+        (["card", "add", "--note-id", "1", "--deck-id", "1", "--mode", "losse"], "比對模式必須屬於"),
+        (["card", "add", "--note-id", "1", "--deck-id", "1", "--answer-field", "mean"], "卡片欄位必須屬於"),
+    ],
+)
+def test_cli_value_error_prints_message_and_returns_nonzero(tmp_path: Path, capsys, argv, message) -> None:
+    db_file = tmp_path / "cli_error.db"
+    _make_card(db_file)
+    capsys.readouterr()
+
+    assert run_cli(argv, db_path=db_file) != 0
+    captured = capsys.readouterr()
+    assert captured.err.startswith("錯誤：")
+    assert message in captured.err
+    assert "Traceback" not in captured.err
+    assert captured.out == ""
+
+
+def test_cli_csv_import_invalid_file_prints_message(tmp_path: Path, capsys) -> None:
+    db_file = tmp_path / "cli_csv_error.db"
+    no_word = tmp_path / "no_word.csv"
+    no_word.write_text("meaning\n學習\n", encoding="utf-8")
+    big5 = tmp_path / "big5.csv"
+    big5.write_bytes("word,meaning\n學習,用功\n".encode("big5"))
+
+    assert run_cli(["csv", "import", str(no_word)], db_path=db_file) != 0
+    assert "CSV 缺少必要欄位" in capsys.readouterr().err
+    assert run_cli(["csv", "import", str(big5)], db_path=db_file) != 0
+    assert "編碼不是 UTF-8" in capsys.readouterr().err
