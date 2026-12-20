@@ -1,13 +1,14 @@
 """單字筆記與複習系統 - 命令列介面 (CLI)。"""
 
 import argparse
+import sys
 from pathlib import Path
 
 from src.db.connection import DEFAULT_DB_PATH, init_db
 from src.services.csv_service import CsvService
 from src.services.deck_card_service import DeckCardService
 from src.services.note_service import NoteService
-from src.services.review_service import ReviewService
+from src.services.review_service import RATING_MAP, ReviewService
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -64,9 +65,32 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _ask_rating() -> int:
+    """重複詢問 FSRS 評分，直到輸入 1–4。"""
+    while True:
+        raw = input("FSRS 評分 (1 忘記 / 2 困難 / 3 記得 / 4 簡單)：")
+        try:
+            rating = int(raw)
+        except ValueError:
+            rating = None
+        if rating in RATING_MAP:
+            return rating
+        print("評分無效，請輸入 1 到 4 的數字。")
+
+
 def run_cli(argv: list[str] | None = None, db_path: str | Path = DEFAULT_DB_PATH) -> int:
     init_db(db_path)
     args = build_parser().parse_args(argv)
+    try:
+        return _run_command(args, db_path)
+    except UnicodeDecodeError:
+        print("錯誤：檔案編碼不是 UTF-8，無法讀取", file=sys.stderr)
+    except ValueError as exc:
+        print(f"錯誤：{exc}", file=sys.stderr)
+    return 1
+
+
+def _run_command(args: argparse.Namespace, db_path: str | Path) -> int:
     note_svc = NoteService(db_path)
     deck_svc = DeckCardService(db_path)
     review_svc = ReviewService(db_path)
@@ -121,14 +145,16 @@ def run_cli(argv: list[str] | None = None, db_path: str | Path = DEFAULT_DB_PATH
         for card in due_cards:
             print(f"\n題目 ({card.prompt_field} -> {card.answer_field}): {card.prompt_text}")
             user_ans = input("你的答案（可直接按 Enter 進行自評）：")
+            is_correct = None
             if card.match_mode != "self_check":
                 res = review_svc.check_answer(card.card_id, user_ans)
+                is_correct = res.is_correct
                 status = "符合 ✓" if res.is_correct else "不符合 ✗（建議選 1 忘記）"
                 print(f"參考答案：{card.expected_answer} | 比對結果：{status}")
             else:
                 print(f"參考答案：{card.expected_answer}")
-            rating = int(input("FSRS 評分 (1 忘記 / 2 困難 / 3 記得 / 4 簡單)："))
-            next_due = review_svc.submit_review(card.card_id, rating, user_answer=user_ans)
+            rating = _ask_rating()
+            next_due = review_svc.submit_review(card.card_id, rating, user_answer=user_ans, is_correct=is_correct)
             print(f"已更新排程，下次複習時間：{next_due}")
 
     elif args.command == "csv":

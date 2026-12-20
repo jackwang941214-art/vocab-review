@@ -131,7 +131,7 @@
 
 ## 6. 測試涵蓋範圍 (`tests/`)
 
-目前共 **16 項自動化測試**（透過 `.\.venv\bin\python.exe -m pytest tests/ -v` 執行）：
+目前共 **32 項自動化測試**（透過 `.\.venv\bin\python.exe -m pytest tests/ -v` 執行）：
 - [test_db.py](file:///C:/Projects/homework/期末專題/tests/test_db.py)：資料表建立、外鍵約束、Repositories CRUD 與擴充查詢。
 - [test_answer_matcher.py](file:///C:/Projects/homework/期末專題/tests/test_answer_matcher.py)：寬鬆與嚴格比對正規化邏輯。
 - [test_note_service.py](file:///C:/Projects/homework/期末專題/tests/test_note_service.py)：筆記建立、搜尋與更新保留 `note_id`。
